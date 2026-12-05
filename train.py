@@ -1,9 +1,11 @@
 import json
 import numpy as np
 import pandas as pd
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, r2_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import KFold, cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -37,6 +39,7 @@ class FairWageTrainer:
         self.test_size = test_size
         self.random_state = random_state
         self.alpha = alpha
+        self.cv_results: dict = {}
 
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(self.input_path)
@@ -58,6 +61,30 @@ class FairWageTrainer:
         pipeline = self.build_pipeline()
         pipeline.fit(X_train, y_train)
         return pipeline
+
+    def cross_validate(self, df: pd.DataFrame) -> dict:
+        """5-fold CV of Ridge against a naive baseline and a non-linear benchmark.
+
+        The baseline (always predict the mean wage) shows the model adds real value;
+        the Gradient Boosting benchmark shows how much accuracy we give up by keeping
+        a transparent linear model inside the DSS.
+        """
+        X, y = df[self.FEATURES], df[self.TARGET]
+        cv = KFold(n_splits=5, shuffle=True, random_state=self.random_state)
+        candidates = {
+            "Baseline (mean wage)": DummyRegressor(strategy="mean"),
+            "Ridge (used in DSS)": self.build_pipeline(),
+            "Gradient Boosting (benchmark)": GradientBoostingRegressor(random_state=self.random_state),
+        }
+        results = {}
+        for name, model in candidates.items():
+            scores = cross_val_score(model, X, y, cv=cv, scoring="r2")
+            results[name] = {
+                "cv_r2_mean": round(float(scores.mean()), 4),
+                "cv_r2_std": round(float(scores.std()), 4),
+            }
+            print(f"5-fold CV R2 (log) | {name}: {scores.mean():.4f} +/- {scores.std():.4f}")
+        return results
 
     def evaluate(self, pipeline: Pipeline, X_test: pd.DataFrame, y_test: pd.Series) -> dict:
         y_pred_log = pipeline.predict(X_test)
@@ -106,15 +133,17 @@ class FairWageTrainer:
             "intercept": round(float(model.intercept_), 6),
             "alpha": self.alpha,
             "metrics": metrics,
+            "model_comparison": self.cv_results,
         }
         with open(self.weights_output_path, "w", encoding="utf-8") as f:
-            json.dump(artifact, f, indent=2)
+            json.dump(artifact, f, indent=2, ensure_ascii=False)
 
         print(f"Saved scored dataset to {self.scored_output_path} ({len(scored_df)} rows)")
         print(f"Saved model weights to {self.weights_output_path}")
 
     def run(self) -> tuple[pd.DataFrame, dict]:
         df = self.load_data()
+        self.cv_results = self.cross_validate(df)
         X_train, X_test, y_train, y_test = self.split_data(df)
         pipeline = self.train(X_train, y_train)
         metrics = self.evaluate(pipeline, X_test, y_test)

@@ -2,14 +2,24 @@ import numpy as np
 import pandas as pd
 
 
+POS_GROUPS = {
+    "GK": {"GK"},
+    "DEF": {"CB", "RB", "LB", "LWB", "RWB"},
+    "MID": {"CM", "CDM", "CAM", "RM", "LM"},
+    "FWD": {"ST", "CF", "LW", "RW"},
+}
+
+
 class EPLDataPreprocessor:
     """Modular preprocessing pipeline for the EPL FC 24 player dataset."""
 
-    CORE_COLS = ["age", "overall", "potential", "wage_eur"]
+    CORE_COLS = ["age", "overall", "potential", "wage_eur", "value_eur", "club_contract_valid_until_year"]
     OUT_COLS = [
         "player_id", "short_name", "club_name", "primary_pos", "pos_group",
         "age", "overall", "potential", "growth_gap", "age_curve",
         "is_DEF", "is_MID", "is_FWD", "wage_eur", "log_wage",
+        # Finance and line-up fields used by the DSS (not model features)
+        "value_eur", "contract_end", "club_position",
     ]
 
     def __init__(
@@ -22,13 +32,11 @@ class EPLDataPreprocessor:
 
     @staticmethod
     def _map_pos_group(pos: str) -> str:
-        if pos == "GK":
-            return "GK"
-        if pos in {"CB", "RB", "LB", "LWB", "RWB"}:
-            return "DEF"
-        if pos in {"CM", "CDM", "CAM", "RM", "LM"}:
-            return "MID"
-        return "FWD"
+        for group, positions in POS_GROUPS.items():
+            if pos in positions:
+                return group
+        # Fail loudly instead of silently labelling an unknown position as a forward.
+        raise ValueError(f"Unknown position code: {pos!r}")
 
     def load_data(self) -> pd.DataFrame:
         return pd.read_csv(self.input_path)
@@ -44,12 +52,15 @@ class EPLDataPreprocessor:
         df["is_DEF"] = (df["pos_group"] == "DEF").astype(int)
         df["is_MID"] = (df["pos_group"] == "MID").astype(int)
         df["is_FWD"] = (df["pos_group"] == "FWD").astype(int)
+        # FC 24 line-up slot (GK, LCB, ST...; SUB/RES = not in the starting XI)
+        df["club_position"] = df["club_position"].fillna("RES").astype(str).str.strip()
         return df
 
     def engineer_features(self, df: pd.DataFrame) -> pd.DataFrame:
         df = df.copy()
         df["growth_gap"] = df["potential"] - df["overall"]
         df["age_curve"] = (df["age"] - 27) ** 2
+        df["contract_end"] = df["club_contract_valid_until_year"].astype(int)
         return df
 
     def transform_target(self, df: pd.DataFrame) -> pd.DataFrame:
@@ -60,6 +71,7 @@ class EPLDataPreprocessor:
     def export_data(self, df: pd.DataFrame) -> pd.DataFrame:
         out_df = df[self.OUT_COLS].copy()
         out_df["wage_eur"] = out_df["wage_eur"].astype(int)
+        out_df["value_eur"] = out_df["value_eur"].astype(int)
         out_df.to_csv(self.output_path, index=False, encoding="utf-8-sig")
         print(f"Saved {len(out_df)} preprocessed rows to {self.output_path}")
         return out_df
