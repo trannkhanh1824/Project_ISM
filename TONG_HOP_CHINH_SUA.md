@@ -100,22 +100,6 @@ Thứ tự kiểm tra: **OVER BUDGET** (vượt quỹ lương) → **OVER TRANSF
 | 5-fold CV R²: Ridge / Baseline / Gradient Boosting | 0.911 / −0.003 / 0.923 |
 | Phân loại (ngưỡng mặc định) | Fair 346 · Overpaid 153 · Underpaid 124 |
 
-## 5. Kiểm thử
-
-| Loại test | Kết quả |
-|---|---|
-| 18 test tự động (preprocess, mô hình, đội hình, tài chính, app) | 18/18 đạt |
-| Test toàn app: 20 CLB × 6 sơ đồ, mua/bán, lương ±20%, bán hết thủ môn, goal seeking, mọi thanh trượt ở min/max | 599 lượt, 0 lỗi |
-| Trình duyệt thật: 4 tab × 3 CLB, chọn cầu thủ bằng chuột/bàn phím, tải CSV | 0 lỗi trên trang |
-| Công thức tính nhanh mức tăng đội hình so với cách tính đầy đủ | 3.000 phép thử, 0 sai lệch |
-| `extract_epl.py` so với file trong repo | Giống hệt từng byte |
-
-## 6. Hạn chế còn lại (nên ghi trong báo cáo)
-- Lương, giá trị và chỉ số lấy từ game EA Sports FC 24, không phải hợp đồng thật.
-- Không có phí đã trả cho cầu thủ hiện tại → chỉ khấu hao cầu thủ mới mua và không tính được lãi/lỗ khi bán.
-- Ngân sách lương và ngân sách chuyển nhượng là giả định (CLB không công bố), người dùng chỉnh được.
-- Đội hình chọn theo 4 nhóm vị trí lớn, chưa xét chân thuận, vai trò cụ thể hay thể lực.
-
 ## 7. Cách chạy
 
 ```bash
